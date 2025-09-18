@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.coinevent.mapper.EventMapper">
+
+    <select id="getTotalCoinsWithLock" resultType="int">
+        SELECT total_coins FROM raffle_coin_pool WHERE id = 1 FOR UPDATE
+    </select>
+
+    <update id="decreaseTotalCoins">
+        UPDATE raffle_coin_pool SET total_coins = total_coins - #{amount} WHERE id = 1
+    </update>
+
+    <insert id="createUserIfNotExists">
+        INSERT INTO user_coins (user_id, coin_count) VALUES (#{userId}, 0) ON CONFLICT (user_id) DO NOTHING
+    </insert>
+
+    <select id="getUserCoins" resultType="Integer">
+        SELECT coin_count FROM user_coins WHERE user_id = #{userId}
+    </select>
+
+    <update id="increaseUserCoins">
+        UPDATE user_coins SET coin_count = coin_count + #{amount} WHERE user_id = #{userId}
+    </update>
+
+    <update id="decreaseUserCoins">
+        UPDATE user_coins SET coin_count = coin_count - #{amount} WHERE user_id = #{userId}
+    </update>
+
+    <insert id="createRaffleEntry">
+        INSERT INTO raffle_entries (user_id, coupon_id, coin_amount) VALUES (#{userId}, #{couponId}, #{amount})
+        ON CONFLICT (user_id, coupon_id) DO UPDATE SET coin_amount = raffle_entries.coin_amount + EXCLUDED.coin_amount
+    </insert>
+
+    <select id="findSpentCoinsByEntry" resultType="Integer">
+        SELECT coin_amount FROM raffle_entries WHERE user_id = #{userId} AND coupon_id = #{couponId}
+    </select>
+
+    <delete id="deleteRaffleEntry">
+        DELETE FROM raffle_entries WHERE user_id = #{userId} AND coupon_id = #{couponId}
+    </delete>
+
+    <select id="findEntriesByUserId" resultType="com.coinevent.dto.UserEntryDto">
+        SELECT
+            vc.coupon_name,
+            re.coin_amount
+        FROM
+            raffle_entries re
+                JOIN
+            vacation_coupons vc ON re.coupon_id = vc.coupon_id
+        WHERE
+            re.user_id = #{userId}
+    </select>
+
+    <select id="getCouponStatus" resultType="com.coinevent.dto.CouponStatusDto">
+        SELECT
+            vc.coupon_name,
+            COUNT(re.user_id) AS total_entries,
+            COALESCE(SUM(re.coin_amount), 0) AS total_coins_spent
+        FROM
+            vacation_coupons vc
+                LEFT JOIN
+            raffle_entries re ON vc.coupon_id = re.coupon_id
+        GROUP BY
+            vc.coupon_id, vc.coupon_name
+        ORDER BY
+            vc.coupon_id
+    </select>
+
+    <select id="getTotalIssuedCoins" resultType="Integer">
+        SELECT COALESCE(SUM(coin_count), 0) FROM user_coins
+    </select>
+
+    <select id="getUserTotalAcquiredCount" resultType="Integer">
+        SELECT total_acquired_count FROM user_coins WHERE user_id = #{userId}
+    </select>
+
+    <update id="increaseUserTotalAcquiredCount">
+        UPDATE user_coins SET total_acquired_count = total_acquired_count + #{amount} WHERE user_id = #{userId}
+    </update>
+
+    <select id="getTotalCoins" resultType="int">
+        SELECT total_coins FROM raffle_coin_pool WHERE id = 1
+    </select>
+
+    <update id="resetTotalCoinsForTest">
+        UPDATE raffle_coin_pool SET total_coins = #{amount} WHERE id = 1
+    </update>
+
+    <delete id="deleteAllEntriesForTest">
+        DELETE FROM raffle_entries
+    </delete>
+
+    <delete id="deleteAllUserCoinsForTest">
+        DELETE FROM user_coins
+    </delete>
+
+    <select id="findAllUserAcquiredCounts" resultType="com.coinevent.dto.UserAcquiredCoinDto">
+        SELECT
+            user_id AS userId,
+            total_acquired_count AS totalAcquiredCount
+        FROM
+            user_coins
+        ORDER BY
+            user_id
+    </select>
+
+</mapper>
